@@ -48,8 +48,11 @@ async fn main() {
             commands::hardware::hardware_command,
             commands::messaging::send_message,
             commands::messaging::decrypt_message,
+            commands::messaging::get_messages,
+            commands::messaging::store_message,
             commands::contacts::add_contact,
             commands::contacts::get_contacts,
+            commands::contacts::remove_contact,
             commands::settings::get_settings,
             commands::settings::update_settings,
         ])

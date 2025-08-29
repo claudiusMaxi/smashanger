@@ -1,7 +1,8 @@
 #include "tropic01.h"
-#include "spi_driver.h"
 #include "config.h"
 #include "pico/time.h"
+#include "hardware/spi.h"
+#include "hardware/gpio.h"
 #include <string.h>
 #include <stdio.h>
 
@@ -14,6 +15,7 @@ static tropic_error_t send_command(const tropic_command_t *cmd, tropic_response_
 static tropic_error_t build_command(uint8_t cmd_id, const uint8_t *data, size_t data_len, tropic_command_t *cmd);
 static tropic_error_t validate_response(const tropic_response_t *resp, uint8_t expected_status);
 static void clear_sensitive_data(void *ptr, size_t len);
+static tropic_error_t spi_transaction(const uint8_t *tx_data, uint8_t *rx_data, size_t len);
 
 tropic_error_t tropic01_init(void) {
     if (tropic01_initialized) {
@@ -21,12 +23,18 @@ tropic_error_t tropic01_init(void) {
         return TROPIC_OK;
     }
     
-    // Initialize SPI driver for TROPIC01
-    spi_error_t spi_err = spi_init(SPI_TROPIC);
-    if (spi_err != SPI_OK) {
-        TROPIC_DEBUG_PRINT("SPI initialization failed: %s", spi_error_string(spi_err));
-        return TROPIC_ERROR_COMM_FAILED;
-    }
+    // Initialize SPI0 for TROPIC01
+    spi_init(TROPIC_SPI_PORT, TROPIC_SPI_FREQ);
+    
+    // Configure SPI pins
+    gpio_set_function(TROPIC_PIN_SCK, GPIO_FUNC_SPI);
+    gpio_set_function(TROPIC_PIN_MOSI, GPIO_FUNC_SPI);
+    gpio_set_function(TROPIC_PIN_MISO, GPIO_FUNC_SPI);
+    
+    // Configure CS pin
+    gpio_init(TROPIC_PIN_CS);
+    gpio_set_dir(TROPIC_PIN_CS, GPIO_OUT);
+    gpio_put(TROPIC_PIN_CS, 1); // Deselect
     
     // Small delay for device to be ready
     sleep_ms(10);
@@ -35,7 +43,6 @@ tropic_error_t tropic01_init(void) {
     tropic_error_t result = tropic01_get_info(&device_info);
     if (result != TROPIC_OK) {
         TROPIC_DEBUG_PRINT("Failed to get device info");
-        spi_deinit(SPI_TROPIC);
         return result;
     }
     

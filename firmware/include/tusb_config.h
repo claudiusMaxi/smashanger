@@ -9,9 +9,12 @@ extern "C" {
 // Board Specific Configuration
 //--------------------------------------------------------------------
 
-// RHPort number used for device
+// RHPort configuration
 #define BOARD_DEVICE_RHPORT_NUM     0
 #define BOARD_DEVICE_RHPORT_SPEED   OPT_MODE_FULL_SPEED
+
+// Required definitions for TinyUSB
+#define CFG_TUSB_RHPORT0_MODE       OPT_MODE_DEVICE
 
 //--------------------------------------------------------------------
 // Common Configuration

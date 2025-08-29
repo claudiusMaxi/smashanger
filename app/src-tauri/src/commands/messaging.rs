@@ -1,13 +1,18 @@
 use tauri::{command, State, Window};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
+use reqwest;
+use tracing::{info, error};
 
 use crate::state::AppState;
+
+const BACKEND_URL: &str = "http://localhost:8081/api";
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct SendMessageRequest {
     pub recipient: String,
     pub message: String,
+    pub recipient_public_key: String,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -20,6 +25,7 @@ pub struct MessageResponse {
 #[derive(Debug, Serialize, Deserialize)]
 pub struct DecryptMessageRequest {
     pub message_id: String,
+    pub encrypted_data: serde_json::Value,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -30,210 +36,267 @@ pub struct DecryptMessageResponse {
     pub error: Option<String>,
 }
 
-/// Send an encrypted message
+/// Send an encrypted message via backend API
 #[command]
 pub async fn send_message(
-    state: State<'_, AppState>,
+    _state: State<'_, AppState>,
     request: SendMessageRequest,
 ) -> Result<MessageResponse, String> {
-    let hardware = state.hardware.lock();
-    let storage = state.storage.lock();
-    let network = state.network.lock();
+    info!("Sending message to: {}", request.recipient);
     
-    // Check if hardware is connected
-    if !hardware.is_connected() {
-        return Ok(MessageResponse {
-            message_id: String::new(),
-            success: false,
-            error: Some("Hardware not connected".to_string()),
-        });
+    let client = reqwest::Client::new();
+    
+    #[derive(Serialize)]
+    struct BackendRequest {
+        recipient: String,
+        message: String,
+        #[serde(rename = "recipientPublicKey")]
+        recipient_public_key: String,
     }
     
-    // Get recipient's public key from storage
-    let recipient_pubkey = match storage.get_contact_public_key(&request.recipient).await {
-        Ok(Some(key)) => key,
-        Ok(None) => {
-            return Ok(MessageResponse {
-                message_id: String::new(),
-                success: false,
-                error: Some("Recipient not found".to_string()),
-            });
-        }
-        Err(e) => {
-            return Ok(MessageResponse {
-                message_id: String::new(),
-                success: false,
-                error: Some(format!("Storage error: {}", e)),
-            });
-        }
+    let backend_request = BackendRequest {
+        recipient: request.recipient,
+        message: request.message,
+        recipient_public_key: request.recipient_public_key,
     };
     
-    // Encrypt message using hardware
-    match hardware.encrypt_data(request.message.as_bytes(), &recipient_pubkey).await {
-        Ok(encrypted_data) => {
-            // Generate message ID
-            let message_id = Uuid::new_v4().to_string();
-            
-            // Store message locally
-            if let Err(e) = storage.store_encrypted_message(&message_id, &request.recipient, &encrypted_data).await {
-                return Ok(MessageResponse {
+    match client
+        .post(&format!("{}/messaging/send", BACKEND_URL))
+        .json(&backend_request)
+        .send()
+        .await
+    {
+        Ok(response) => {
+            if response.status().is_success() {
+                match response.json::<serde_json::Value>().await {
+                    Ok(json) => {
+                        let success = json["success"].as_bool().unwrap_or(false);
+                        if success {
+                            Ok(MessageResponse {
+                                message_id: json["message_id"].as_str().unwrap_or("").to_string(),
+                                success: true,
+                                error: None,
+                            })
+                        } else {
+                            Ok(MessageResponse {
+                                message_id: String::new(),
+                                success: false,
+                                error: json["error"].as_str().map(|s| s.to_string()),
+                            })
+                        }
+                    }
+                    Err(e) => {
+                        error!("Failed to parse backend response: {}", e);
+                        Err(format!("Failed to parse response: {}", e))
+                    }
+                }
+            } else {
+                error!("Backend returned error: {}", response.status());
+                Ok(MessageResponse {
                     message_id: String::new(),
                     success: false,
-                    error: Some(format!("Failed to store message: {}", e)),
-                });
+                    error: Some(format!("Backend error: {}", response.status())),
+                })
             }
-            
-            // Send via network (if connected)
-            // This would be implemented when the network module is complete
-            
-            Ok(MessageResponse {
-                message_id,
-                success: true,
-                error: None,
-            })
         }
         Err(e) => {
+            error!("Failed to send message to backend: {}", e);
             Ok(MessageResponse {
                 message_id: String::new(),
                 success: false,
-                error: Some(format!("Encryption failed: {}", e)),
+                error: Some(format!("Network error: {}", e)),
             })
         }
     }
 }
 
-/// Decrypt and display a message
+/// Decrypt and display a message via backend API
 #[command]
 pub async fn decrypt_message(
-    state: State<'_, AppState>,
+    _state: State<'_, AppState>,
     window: Window,
     request: DecryptMessageRequest,
 ) -> Result<DecryptMessageResponse, String> {
-    let hardware = state.hardware.lock();
-    let storage = state.storage.lock();
-    let settings = state.storage.lock(); // Settings are stored in storage
+    info!("Decrypting message: {}", request.message_id);
     
-    // Check if hardware is connected
-    if !hardware.is_connected() {
-        return Ok(DecryptMessageResponse {
-            success: false,
-            plaintext: None,
-            displayed_on_hardware: false,
-            error: Some("Hardware not connected".to_string()),
-        });
+    let client = reqwest::Client::new();
+    
+    #[derive(Serialize)]
+    struct BackendRequest {
+        message_id: String,
+        #[serde(rename = "encryptedData")]
+        encrypted_data: serde_json::Value,
     }
     
-    // Get message from storage
-    let encrypted_message = match storage.get_encrypted_message(&request.message_id).await {
-        Ok(Some(msg)) => msg,
-        Ok(None) => {
-            return Ok(DecryptMessageResponse {
-                success: false,
-                plaintext: None,
-                displayed_on_hardware: false,
-                error: Some("Message not found".to_string()),
-            });
-        }
-        Err(e) => {
-            return Ok(DecryptMessageResponse {
-                success: false,
-                plaintext: None,
-                displayed_on_hardware: false,
-                error: Some(format!("Storage error: {}", e)),
-            });
-        }
+    let backend_request = BackendRequest {
+        message_id: request.message_id.clone(),
+        encrypted_data: request.encrypted_data,
     };
     
-    // Get encryption mode from settings
-    let encryption_mode = settings.get_encryption_mode().await
-        .unwrap_or(crate::hardware::protocol::EncryptionMode::Strict);
-    
-    match encryption_mode {
-        crate::hardware::protocol::EncryptionMode::Strict => {
-            // Send to hardware display only
-            match hardware.decrypt_data(
-                &encrypted_message.ciphertext,
-                &encrypted_message.nonce,
-                &encrypted_message.sender_pubkey
-            ).await {
-                Ok(_) => {
-                    // In strict mode, decrypted data stays on hardware
-                    Ok(DecryptMessageResponse {
-                        success: true,
-                        plaintext: None,
-                        displayed_on_hardware: true,
-                        error: None,
-                    })
+    match client
+        .post(&format!("{}/messaging/decrypt", BACKEND_URL))
+        .json(&backend_request)
+        .send()
+        .await
+    {
+        Ok(response) => {
+            if response.status().is_success() {
+                match response.json::<serde_json::Value>().await {
+                    Ok(json) => {
+                        let success = json["success"].as_bool().unwrap_or(false);
+                        let displayed_on_hardware = json["displayed_on_hardware"].as_bool().unwrap_or(false);
+                        let plaintext = json["plaintext"].as_str().map(|s| s.to_string());
+                        
+                        // If plaintext is returned for temporary display, schedule clearing
+                        if let Some(ref text) = plaintext {
+                            if !displayed_on_hardware {
+                                let window_clone = window.clone();
+                                let message_id_clone = request.message_id.clone();
+                                tokio::spawn(async move {
+                                    tokio::time::sleep(tokio::time::Duration::from_secs(10)).await;
+                                    let _ = window_clone.emit("clear-plaintext", message_id_clone);
+                                });
+                            }
+                        }
+                        
+                        Ok(DecryptMessageResponse {
+                            success,
+                            plaintext,
+                            displayed_on_hardware,
+                            error: json["error"].as_str().map(|s| s.to_string()),
+                        })
+                    }
+                    Err(e) => {
+                        error!("Failed to parse decrypt response: {}", e);
+                        Ok(DecryptMessageResponse {
+                            success: false,
+                            plaintext: None,
+                            displayed_on_hardware: false,
+                            error: Some(format!("Failed to parse response: {}", e)),
+                        })
+                    }
                 }
-                Err(e) => {
-                    Ok(DecryptMessageResponse {
-                        success: false,
-                        plaintext: None,
-                        displayed_on_hardware: false,
-                        error: Some(format!("Decryption failed: {}", e)),
-                    })
-                }
+            } else {
+                error!("Backend decrypt error: {}", response.status());
+                Ok(DecryptMessageResponse {
+                    success: false,
+                    plaintext: None,
+                    displayed_on_hardware: false,
+                    error: Some(format!("Backend error: {}", response.status())),
+                })
             }
         }
-        crate::hardware::protocol::EncryptionMode::Temporary => {
-            // Decrypt and return plaintext for temporary display
-            match hardware.decrypt_data(
-                &encrypted_message.ciphertext,
-                &encrypted_message.nonce,
-                &encrypted_message.sender_pubkey
-            ).await {
-                Ok(plaintext_data) => {
-                    let plaintext = String::from_utf8_lossy(&plaintext_data).to_string();
-                    
-                    // Schedule automatic clearing
-                    let window_clone = window.clone();
-                    let message_id_clone = request.message_id.clone();
-                    tokio::spawn(async move {
-                        tokio::time::sleep(tokio::time::Duration::from_secs(10)).await;
-                        let _ = window_clone.emit("clear-plaintext", message_id_clone);
-                    });
-                    
-                    Ok(DecryptMessageResponse {
-                        success: true,
-                        plaintext: Some(plaintext),
-                        displayed_on_hardware: false,
-                        error: None,
-                    })
-                }
-                Err(e) => {
-                    Ok(DecryptMessageResponse {
-                        success: false,
-                        plaintext: None,
-                        displayed_on_hardware: false,
-                        error: Some(format!("Decryption failed: {}", e)),
-                    })
-                }
-            }
+        Err(e) => {
+            error!("Failed to decrypt message via backend: {}", e);
+            Ok(DecryptMessageResponse {
+                success: false,
+                plaintext: None,
+                displayed_on_hardware: false,
+                error: Some(format!("Network error: {}", e)),
+            })
         }
     }
 }
 
-/// Get message history for a conversation
+/// Get message history for a conversation via backend API
 #[command]
 pub async fn get_messages(
-    state: State<'_, AppState>,
-    contact_id: String,
+    _state: State<'_, AppState>,
+    conversation_id: String,
     limit: Option<u32>,
-) -> Result<Vec<crate::storage::Message>, String> {
-    let storage = state.storage.lock();
+    offset: Option<u32>,
+) -> Result<serde_json::Value, String> {
+    info!("Getting message history for conversation: {}", conversation_id);
     
-    storage.get_messages_for_contact(&contact_id, limit.unwrap_or(50)).await
-        .map_err(|e| e.to_string())
+    let client = reqwest::Client::new();
+    let limit = limit.unwrap_or(50);
+    let offset = offset.unwrap_or(0);
+    
+    match client
+        .get(&format!("{}/conversations/{}/messages", BACKEND_URL, conversation_id))
+        .query(&[("limit", limit.to_string()), ("offset", offset.to_string())])
+        .send()
+        .await
+    {
+        Ok(response) => {
+            if response.status().is_success() {
+                match response.json::<serde_json::Value>().await {
+                    Ok(json) => Ok(json),
+                    Err(e) => {
+                        error!("Failed to parse message history response: {}", e);
+                        Err(format!("Failed to parse response: {}", e))
+                    }
+                }
+            } else {
+                error!("Backend message history error: {}", response.status());
+                Err(format!("Backend error: {}", response.status()))
+            }
+        }
+        Err(e) => {
+            error!("Failed to get message history: {}", e);
+            Err(format!("Network error: {}", e))
+        }
+    }
 }
 
-/// Mark message as read
+/// Store a message in the backend
 #[command]
-pub async fn mark_message_read(
-    state: State<'_, AppState>,
+pub async fn store_message(
+    _state: State<'_, AppState>,
+    conversation_id: String,
     message_id: String,
-) -> Result<bool, String> {
-    let storage = state.storage.lock();
+    sender_id: String,
+    content: String,
+    message_type: Option<String>,
+    metadata: Option<serde_json::Value>,
+) -> Result<serde_json::Value, String> {
+    info!("Storing message {} in conversation {}", message_id, conversation_id);
     
-    storage.mark_message_read(&message_id).await
-        .map_err(|e| e.to_string())
+    let client = reqwest::Client::new();
+    
+    #[derive(Serialize)]
+    struct StoreMessageRequest {
+        #[serde(rename = "messageId")]
+        message_id: String,
+        #[serde(rename = "senderId")]
+        sender_id: String,
+        content: String,
+        #[serde(rename = "messageType")]
+        message_type: String,
+        metadata: serde_json::Value,
+    }
+    
+    let request_body = StoreMessageRequest {
+        message_id,
+        sender_id,
+        content,
+        message_type: message_type.unwrap_or_else(|| "text".to_string()),
+        metadata: metadata.unwrap_or_else(|| serde_json::json!({})),
+    };
+    
+    match client
+        .post(&format!("{}/conversations/{}/messages", BACKEND_URL, conversation_id))
+        .json(&request_body)
+        .send()
+        .await
+    {
+        Ok(response) => {
+            if response.status().is_success() {
+                match response.json::<serde_json::Value>().await {
+                    Ok(json) => Ok(json),
+                    Err(e) => {
+                        error!("Failed to parse store message response: {}", e);
+                        Err(format!("Failed to parse response: {}", e))
+                    }
+                }
+            } else {
+                error!("Backend store message error: {}", response.status());
+                Err(format!("Backend error: {}", response.status()))
+            }
+        }
+        Err(e) => {
+            error!("Failed to store message: {}", e);
+            Err(format!("Network error: {}", e))
+        }
+    }
 }

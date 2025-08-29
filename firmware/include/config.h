@@ -14,16 +14,17 @@
 #define TROPIC_PIN_MOSI         11          // GPIO11 - SPI0_TX
 #define TROPIC_TIMEOUT_MS       1000
 
-// SPI1 - Round Display (GC9A01)
+// SPI1 - Seeed Studio Round Display (GC9A01) 
+// Pin mapping for XIAO RP2350 + Round Display
 #define DISPLAY_SPI_PORT        spi1
 #define DISPLAY_SPI_FREQ        40000000    // 40MHz
 #define DISPLAY_SPI_MODE        0           // SPI Mode 0
-#define DISPLAY_PIN_SCK         6           // GPIO6 - SPI1_SCK
-#define DISPLAY_PIN_MOSI        3           // GPIO3 - SPI1_TX
-#define DISPLAY_PIN_CS          7           // GPIO7 - SPI1_CSn
-#define DISPLAY_PIN_DC          4           // GPIO4 - Data/Command
-#define DISPLAY_PIN_RST         5           // GPIO5 - Reset
-#define DISPLAY_PIN_BL          2           // GPIO2 - Backlight
+#define DISPLAY_PIN_SCK         6           // D8 (GPIO6) - SPI1_SCK
+#define DISPLAY_PIN_MOSI        3           // D10 (GPIO3) - SPI1_TX  
+#define DISPLAY_PIN_CS          7           // D7 (GPIO7) - SPI1_CSn
+#define DISPLAY_PIN_DC          4           // D6 (GPIO4) - Data/Command
+#define DISPLAY_PIN_RST         5           // D5 (GPIO5) - Reset
+#define DISPLAY_PIN_BL          2           // D4 (GPIO2) - Backlight
 #define DISPLAY_WIDTH           240
 #define DISPLAY_HEIGHT          240
 
