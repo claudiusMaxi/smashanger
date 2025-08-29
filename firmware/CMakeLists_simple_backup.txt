@@ -1,0 +1,36 @@
+cmake_minimum_required(VERSION 3.13)
+
+# Set board type
+set(PICO_BOARD seeed_xiao_rp2350)
+
+# Initialize the SDK
+include($ENV{PICO_SDK_PATH}/external/pico_sdk_import.cmake)
+
+project(smashanger_simple C CXX ASM)
+
+# Initialize the Pico SDK
+pico_sdk_init()
+
+# Add simple executable
+add_executable(smashanger_simple
+    src/simple_main.c
+)
+
+# Include directories
+target_include_directories(smashanger_simple PUBLIC
+    include
+)
+
+# Link libraries
+target_link_libraries(smashanger_simple
+    pico_stdlib
+    hardware_gpio
+    tinyusb_device
+)
+
+# Create UF2 output
+pico_add_extra_outputs(smashanger_simple)
+
+# Enable USB output
+pico_enable_stdio_usb(smashanger_simple 1)
+pico_enable_stdio_uart(smashanger_simple 0)

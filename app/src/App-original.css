@@ -1,0 +1,163 @@
+@import 'tailwindcss/base';
+@import 'tailwindcss/components';
+@import 'tailwindcss/utilities';
+
+.app {
+  @apply min-h-screen bg-gray-900 text-white;
+}
+
+.app-header {
+  @apply bg-gray-800 p-6 text-center border-b border-gray-700;
+}
+
+.app-header h1 {
+  @apply text-3xl font-bold mb-2;
+}
+
+.app-header p {
+  @apply text-gray-400;
+}
+
+.app-main {
+  @apply p-6 max-w-6xl mx-auto space-y-8;
+}
+
+/* Hardware Status */
+.hardware-status {
+  @apply bg-gray-800 rounded-lg p-6;
+}
+
+.hardware-status h2 {
+  @apply text-xl font-semibold mb-4;
+}
+
+.status-indicator {
+  @apply flex items-center gap-3 mb-4;
+}
+
+.status-light {
+  @apply w-3 h-3 rounded-full;
+}
+
+.status-indicator.connected .status-light {
+  @apply bg-green-500 shadow-lg shadow-green-500/50;
+  animation: pulse 2s infinite;
+}
+
+.status-indicator.disconnected .status-light {
+  @apply bg-red-500;
+}
+
+.device-info {
+  @apply bg-gray-700 rounded p-4 mb-4 space-y-2;
+}
+
+.device-info p {
+  @apply text-sm;
+}
+
+.device-info strong {
+  @apply text-blue-400;
+}
+
+.hardware-controls {
+  @apply flex gap-3 flex-wrap;
+}
+
+/* Messaging */
+.messaging {
+  @apply bg-gray-800 rounded-lg p-6;
+}
+
+.messaging h2 {
+  @apply text-xl font-semibold mb-4;
+}
+
+.message-form {
+  @apply space-y-4;
+}
+
+.message-controls {
+  @apply flex gap-3 flex-wrap;
+}
+
+/* Security Demo */
+.security-demo {
+  @apply bg-gray-800 rounded-lg p-6;
+}
+
+.security-demo h2 {
+  @apply text-xl font-semibold mb-4;
+}
+
+.security-info {
+  @apply grid grid-cols-1 md:grid-cols-2 gap-4;
+}
+
+.security-mode {
+  @apply bg-gray-700 rounded p-4;
+}
+
+.security-mode h3 {
+  @apply text-lg font-semibold mb-2;
+}
+
+.security-mode p {
+  @apply text-sm text-gray-300;
+}
+
+.input {
+  @apply w-full px-4 py-2 bg-gray-700 rounded border border-gray-600 focus:border-blue-500 focus:outline-none;
+}
+
+.textarea {
+  @apply w-full px-4 py-2 bg-gray-700 rounded border border-gray-600 focus:border-blue-500 focus:outline-none resize-none;
+}
+
+/* Buttons */
+.btn {
+  @apply px-4 py-2 rounded font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed;
+}
+
+.btn-primary {
+  @apply bg-blue-600 hover:bg-blue-700 disabled:hover:bg-blue-600;
+}
+
+.btn-secondary {
+  @apply bg-gray-600 hover:bg-gray-700 disabled:hover:bg-gray-600;
+}
+
+.btn-accent {
+  @apply bg-green-600 hover:bg-green-700 disabled:hover:bg-green-600;
+}
+
+/* Activity Log */
+.activity-log {
+  @apply bg-gray-800 rounded-lg p-6;
+}
+
+.activity-log h2 {
+  @apply text-xl font-semibold mb-4;
+}
+
+.log-container {
+  @apply bg-gray-900 rounded p-4 max-h-64 overflow-y-auto;
+}
+
+.log-entry {
+  @apply text-sm font-mono text-gray-300 py-1;
+}
+
+.log-entry:last-child {
+  @apply text-green-400;
+}
+
+/* Animations */
+@keyframes pulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.5;
+  }
+}
